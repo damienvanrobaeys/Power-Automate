@@ -1,0 +1,209 @@
+{
+    "definition": {
+        "metadata": {
+            "notes": {}
+        },
+        "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+        "contentVersion": "1.0.0.0",
+        "triggers": {
+            "When_an_HTTP_request_is_received": {
+                "type": "Request",
+                "kind": "Http",
+                "inputs": {
+                    "schema": {
+                        "type": "object",
+                        "properties": {
+                            "action": {
+                                "type": "string"
+                            },
+                            "deviceName": {
+                                "type": "string"
+                            },
+                            "remediationId": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "action",
+                            "deviceName"
+                        ]
+                    }
+                }
+            }
+        },
+        "actions": {
+            "Switch": {
+                "runAfter": {},
+                "cases": {
+                    "CheckComputer": {
+                        "case": "CheckComputer",
+                        "actions": {
+                            "HTTP": {
+                                "type": "Http",
+                                "inputs": {
+                                    "uri": "https://graph.microsoft.com/v1.0/deviceManagement/managedDevices?$filter=deviceName eq '@{triggerBody()?['deviceName']}'",
+                                    "method": "GET",
+                                    "authentication": {
+                                        "type": "ManagedServiceIdentity",
+                                        "identity": "",
+                                        "audience": "https://graph.microsoft.com"
+                                    }
+                                },
+                                "runtimeConfiguration": {
+                                    "contentTransfer": {
+                                        "transferMode": "Chunked"
+                                    }
+                                }
+                            },
+                            "Condition": {
+                                "actions": {
+                                    "Response": {
+                                        "type": "Response",
+                                        "kind": "Http",
+                                        "inputs": {
+                                            "statusCode": 200,
+                                            "body": {
+                                                "exists": true,
+                                                "computerName": "@{triggerBody()?['computerName']}",
+                                                "managedDeviceId": "@{body('HTTP')?['value']?[0]?['id']}",
+                                                "message": "Le poste est présent"
+                                            }
+                                        }
+                                    }
+                                },
+                                "runAfter": {
+                                    "HTTP": [
+                                        "Succeeded"
+                                    ]
+                                },
+                                "else": {
+                                    "actions": {
+                                        "Response_1": {
+                                            "type": "Response",
+                                            "kind": "Http",
+                                            "inputs": {
+                                                "statusCode": 200,
+                                                "body": {
+                                                    "exists": false,
+                                                    "computerName": "NOM_DU_POSTE",
+                                                    "managedDeviceId": null,
+                                                    "message": "Le poste est absent"
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                "expression": {
+                                    "and": [
+                                        {
+                                            "greater": [
+                                                "@length(body('HTTP')?['value'])",
+                                                0
+                                            ]
+                                        }
+                                    ]
+                                },
+                                "type": "If"
+                            }
+                        }
+                    },
+                    "RunRemediation": {
+                        "case": "RunRemediation",
+                        "actions": {
+                            "HTTP_1": {
+                                "type": "Http",
+                                "inputs": {
+                                    "uri": "@concat(\n  'https://graph.microsoft.com/beta/deviceManagement/managedDevices/',\n  triggerBody()?['managedDeviceId'],\n  '/initiateOnDemandProactiveRemediation'\n)",
+                                    "method": "POST",
+                                    "headers": {
+                                        "Content-Type": "application/json"
+                                    },
+                                    "body": {
+                                        "scriptPolicyId": "@{triggerBody()?['remediationId']}"
+                                    },
+                                    "authentication": {
+                                        "type": "ManagedServiceIdentity",
+                                        "identity": "",
+                                        "audience": "https://graph.microsoft.com"
+                                    },
+                                    "retryPolicy": {
+                                        "type": "none"
+                                    }
+                                },
+                                "runtimeConfiguration": {
+                                    "contentTransfer": {
+                                        "transferMode": "Chunked"
+                                    }
+                                }
+                            },
+                            "Condition_1": {
+                                "actions": {
+                                    "Response_2": {
+                                        "type": "Response",
+                                        "kind": "Http",
+                                        "inputs": {
+                                            "statusCode": 200,
+                                            "body": {
+                                                "sriptexecuted": true,
+                                                "message": "Script is running"
+                                            }
+                                        }
+                                    }
+                                },
+                                "runAfter": {
+                                    "HTTP_1": [
+                                        "Succeeded"
+                                    ]
+                                },
+                                "else": {
+                                    "actions": {
+                                        "Response_3": {
+                                            "type": "Response",
+                                            "kind": "Http",
+                                            "inputs": {
+                                                "statusCode": 200,
+                                                "body": {
+                                                    "sriptexecuted": false,
+                                                    "message": "Script failed"
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                "expression": {
+                                    "and": [
+                                        {
+                                            "equals": [
+                                                "@outputs('HTTP_1')?['statusCode']",
+                                                204
+                                            ]
+                                        }
+                                    ]
+                                },
+                                "type": "If"
+                            }
+                        }
+                    }
+                },
+                "default": {
+                    "actions": {}
+                },
+                "expression": "@triggerBody()?['action']",
+                "type": "Switch"
+            }
+        },
+        "outputs": {},
+        "parameters": {
+            "$connections": {
+                "type": "Object",
+                "defaultValue": {}
+            }
+        }
+    },
+    "parameters": {
+        "$connections": {
+            "type": "Object",
+            "value": {}
+        }
+    }
+}
