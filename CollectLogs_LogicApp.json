@@ -16,6 +16,9 @@
                             "action": {
                                 "type": "string"
                             },
+                            "UserId": {
+                                "type": "string"
+                            },
                             "deviceName": {
                                 "type": "string"
                             },
@@ -33,7 +36,11 @@
         },
         "actions": {
             "Switch": {
-                "runAfter": {},
+                "runAfter": {
+                    "Initialize_variables": [
+                        "Succeeded"
+                    ]
+                },
                 "cases": {
                     "CheckComputer": {
                         "case": "CheckComputer",
@@ -183,6 +190,87 @@
                                 "type": "If"
                             }
                         }
+                    },
+                    "CheckUser": {
+                        "case": "CheckUser",
+                        "actions": {
+                            "Condition_2": {
+                                "actions": {
+                                    "Response_4": {
+                                        "type": "Response",
+                                        "kind": "Http",
+                                        "inputs": {
+                                            "statusCode": 200,
+                                            "body": {
+                                                "message": "Allowed"
+                                            }
+                                        }
+                                    }
+                                },
+                                "runAfter": {
+                                    "Filter_array": [
+                                        "Succeeded"
+                                    ]
+                                },
+                                "else": {
+                                    "actions": {
+                                        "Response_5": {
+                                            "type": "Response",
+                                            "kind": "Http",
+                                            "inputs": {
+                                                "statusCode": 200,
+                                                "body": {
+                                                    "message": "Forbidden"
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                "expression": {
+                                    "and": [
+                                        {
+                                            "greater": [
+                                                "@length(body('Filter_array'))",
+                                                0
+                                            ]
+                                        }
+                                    ]
+                                },
+                                "type": "If"
+                            },
+                            "HTTP_2": {
+                                "type": "Http",
+                                "inputs": {
+                                    "uri": "https://graph.microsoft.com/v1.0/groups/@{variables('AllowedGroupId')}/members?$select=id",
+                                    "method": "GET",
+                                    "authentication": {
+                                        "type": "ManagedServiceIdentity",
+                                        "identity": "",
+                                        "audience": "https://graph.microsoft.com"
+                                    },
+                                    "retryPolicy": {
+                                        "type": "none"
+                                    }
+                                },
+                                "runtimeConfiguration": {
+                                    "contentTransfer": {
+                                        "transferMode": "Chunked"
+                                    }
+                                }
+                            },
+                            "Filter_array": {
+                                "runAfter": {
+                                    "HTTP_2": [
+                                        "Succeeded"
+                                    ]
+                                },
+                                "type": "Query",
+                                "inputs": {
+                                    "from": "@body('HTTP_2')?['value']",
+                                    "where": "@equals(item()?['id'], triggerBody()?['UserId'])"
+                                }
+                            }
+                        }
                     }
                 },
                 "default": {
@@ -190,6 +278,19 @@
                 },
                 "expression": "@triggerBody()?['action']",
                 "type": "Switch"
+            },
+            "Initialize_variables": {
+                "runAfter": {},
+                "type": "InitializeVariable",
+                "inputs": {
+                    "variables": [
+                        {
+                            "name": "AllowedGroupId",
+                            "type": "string",
+                            "value": ""
+                        }
+                    ]
+                }
             }
         },
         "outputs": {},
